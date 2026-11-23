@@ -1,3 +1,5 @@
+
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -578,6 +580,26 @@
         .set-item.open .set-chevron { transform: rotate(90deg); }
         .set-panel { display: none; padding: 2px 0 16px; }
         .set-item.open .set-panel { display: block; }
+        .data-btn-stack { display: flex; flex-direction: column; gap: 10px; }
+        .data-act-btn {
+            width: 100%;
+            padding: 12px 14px;
+            border: none;
+            border-radius: 14px;
+            font-size: var(--fs-md);
+            font-weight: var(--fw-semi);
+            cursor: pointer;
+            transition: transform 0.12s ease, opacity 0.15s ease;
+            text-align: center;
+        }
+        .data-act-btn:active { transform: scale(0.98); }
+        .btn-data-save { background: var(--primary); color: #1A1D23; box-shadow: 0 6px 16px rgba(248, 184, 73, 0.25); }
+        .btn-data-restore { background: var(--green); color: #FFFFFF; box-shadow: 0 6px 16px rgba(31, 153, 142, 0.25); }
+        .btn-data-delete { background: rgba(166, 24, 4, 0.1); color: var(--red); border: 1.5px solid rgba(166, 24, 4, 0.25); }
+        :root[data-theme="dark"] .btn-data-delete {
+            background: rgba(255, 107, 138, 0.12);
+            border-color: rgba(255, 107, 138, 0.3);
+        }
 
         /* PROFIL */
         .profile-block {
@@ -1301,6 +1323,23 @@
                                 <svg class="set-chevron" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
                             </button>
                         </div>
+                        <div class="set-item" id="set-data">
+                            <button class="set-row" id="set-data-toggle">
+                                <div>
+                                    <div class="set-title">Kelola Data</div>
+                                    <div class="set-sub">Simpan semua data, hapus semua data, pulihkan data</div>
+                                </div>
+                                <svg class="set-chevron" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                            </button>
+                            <div class="set-panel">
+                                <div class="data-btn-stack">
+                                    <button type="button" class="data-act-btn btn-data-save" id="set-data-export">Simpan semua data</button>
+                                    <button type="button" class="data-act-btn btn-data-restore" id="set-data-import">Pulihkan data</button>
+                                    <button type="button" class="data-act-btn btn-data-delete" id="set-data-reset">Hapus semua data</button>
+                                </div>
+                                <input type="file" id="set-data-file" accept=".json,application/json" hidden>
+                            </div>
+                        </div>
                         <div class="set-item" id="set-about">
                             <button class="set-row" id="set-about-toggle">
                                 <div><div class="set-title">Tentang Aplikasi</div></div>
@@ -1508,6 +1547,7 @@
             const store = {
                 get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
                 set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+                remove: (k) => { try { localStorage.removeItem(k); } catch {} },
                 getJSON: (k, d) => {
                     try {
                         const raw = localStorage.getItem(k);
@@ -1624,6 +1664,7 @@
             scrollContent.addEventListener('touchmove', hideTooltip, { passive: true });
 
             // STATE DATA
+            const DEFAULT_DANA = { saldo: 6500000, target: 10000000 };
             const bhn = store.getJSON('tf_bahan', []).filter(x => x && x.name && x.qty > 0);
             bhn.forEach(x => { if (!x.id) x.id = newId(); });
 
@@ -1649,9 +1690,9 @@
                 qty: Number(s.qty) || 0
             }));
 
-            const dana = Object.assign({ saldo: 6500000, target: 10000000 }, store.getJSON('tf_dana_darurat', {}));
-            if (!(dana.saldo >= 0)) dana.saldo = 6500000;
-            if (!(dana.target > 0)) dana.target = 10000000;
+            const dana = Object.assign({}, DEFAULT_DANA, store.getJSON('tf_dana_darurat', {}));
+            if (!(dana.saldo >= 0)) dana.saldo = DEFAULT_DANA.saldo;
+            if (!(dana.target > 0)) dana.target = DEFAULT_DANA.target;
 
             const saveAllState = () => {
                 store.set('tf_bahan', JSON.stringify(bhn));
@@ -1714,6 +1755,8 @@
             let renderBhn = () => {};
             let renderHppList = () => {};
             let renderKas = () => {};
+            let syncProfileAndThemeUI = () => {};
+            let reorderHomeCards = () => {};
             let bmTab = 'awal';
 
             const resyncSales = () => {
@@ -1802,6 +1845,7 @@
                 const container = byId('page-home');
                 if (!container) return;
                 const cards = [...container.querySelectorAll(':scope > .neumorphic-card')];
+                const defaultOrder = cards.map(c => c.id);
                 const IGNORE = '.modal-box, button, input, canvas';
                 const placeholder = document.createElement('div');
                 placeholder.className = 'card-placeholder';
@@ -1813,10 +1857,17 @@
                 let suppressClickUntil = 0;
                 let lastTouchAt = 0;
 
-                store.getJSON('tf_card_order', []).forEach(id => {
-                    const el = byId(id);
-                    if (el && el.parentNode === container) container.appendChild(el);
-                });
+                reorderHomeCards = (customOrder) => {
+                    const ord = Array.isArray(customOrder) && customOrder.length
+                        ? customOrder
+                        : store.getJSON('tf_card_order', defaultOrder);
+                    const ids = [...ord, ...defaultOrder.filter(id => !ord.includes(id))];
+                    ids.forEach(id => {
+                        const el = byId(id);
+                        if (el && el.parentNode === container) container.appendChild(el);
+                    });
+                };
+                reorderHomeCards();
 
                 const saveOrder = () => {
                     const order = [...container.querySelectorAll(':scope > .neumorphic-card')].map(c => c.id);
@@ -2208,7 +2259,7 @@
                 });
             })();
 
-            // PROFIL & TEMA
+            // PROFIL, TEMA, KELOLA DATA & TENTANG
             (() => {
                 const avatarBtn = byId('profile-avatar');
                 const avatarImg = byId('profile-img');
@@ -2216,15 +2267,35 @@
                 const nameInput = byId('profile-name');
                 const themeSwitch = byId('theme-switch');
                 const themeSub = byId('set-theme-sub');
+                const dataItem = byId('set-data');
+                const dataFile = byId('set-data-file');
 
                 const showPhoto = (src) => {
                     if (src) {
                         avatarImg.src = src;
                         avatarBtn.classList.add('has-photo');
+                    } else {
+                        avatarImg.removeAttribute('src');
+                        avatarBtn.classList.remove('has-photo');
                     }
                 };
-                showPhoto(store.get('tf_profile_photo'));
-                nameInput.value = store.get('tf_user_name') || '';
+
+                const applyTheme = (dark) => {
+                    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+                    else document.documentElement.removeAttribute('data-theme');
+                    themeSwitch.classList.toggle('on', dark);
+                    themeSub.textContent = dark ? 'Dark' : 'Light';
+                    if (trendChart) trendChart.update('none');
+                };
+
+                syncProfileAndThemeUI = () => {
+                    showPhoto(store.get('tf_profile_photo'));
+                    nameInput.value = store.get('tf_user_name') || '';
+                    applyTheme(store.get('tf_theme') === 'dark');
+                };
+
+                syncProfileAndThemeUI();
+
                 nameInput.addEventListener('input', () => store.set('tf_user_name', nameInput.value.trim()));
                 nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameInput.blur(); });
 
@@ -2253,22 +2324,195 @@
                     avatarFile.value = '';
                 });
 
-                const applyTheme = (dark) => {
-                    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
-                    else document.documentElement.removeAttribute('data-theme');
-                    themeSwitch.classList.toggle('on', dark);
-                    themeSub.textContent = dark ? 'Dark' : 'Light';
-                    if (trendChart) trendChart.update('none');
-                };
-                applyTheme(store.get('tf_theme') === 'dark');
                 byId('set-theme-toggle').addEventListener('click', () => {
                     const dark = !themeSwitch.classList.contains('on');
                     store.set('tf_theme', dark ? 'dark' : 'light');
                     applyTheme(dark);
                 });
 
+                byId('set-data-toggle').addEventListener('click', () => {
+                    dataItem.classList.toggle('open');
+                });
+
                 byId('set-about-toggle').addEventListener('click', () => {
                     byId('set-about').classList.toggle('open');
+                });
+
+                const BACKUP_KEYS = [
+                    'tf_bahan',
+                    'tf_hpp',
+                    'tf_balik_modal',
+                    'tf_stok',
+                    'tf_dana_darurat',
+                    'tf_card_order',
+                    'tf_user_name',
+                    'tf_profile_photo',
+                    'tf_theme'
+                ];
+
+                const refreshAllViews = () => {
+                    syncProfileAndThemeUI();
+                    reorderHomeCards();
+                    renderDana();
+                    renderSetDana();
+                    renderBm();
+                    renderBhn();
+                    renderHppList();
+                    renderKas();
+                    if (trendChart) trendChart.update('none');
+                };
+
+                byId('set-data-export').addEventListener('click', async () => {
+                    const payload = {
+                        app: 'Trisya Finance',
+                        version: '1.0',
+                        exportedAt: new Date().toISOString(),
+                        data: {
+                            tf_bahan: bhn,
+                            tf_hpp: hpps,
+                            tf_balik_modal: bm,
+                            tf_stok: stok,
+                            tf_dana_darurat: dana,
+                            tf_card_order: store.getJSON('tf_card_order', null),
+                            tf_user_name: store.get('tf_user_name') || '',
+                            tf_profile_photo: store.get('tf_profile_photo') || '',
+                            tf_theme: store.get('tf_theme') || 'light'
+                        }
+                    };
+                    const jsonStr = JSON.stringify(payload, null, 2);
+                    const dateStamp = new Date().toISOString().slice(0, 10);
+                    const fileName = `trisya-finance-backup-${dateStamp}.json`;
+
+                    try {
+                        const blob = new Blob([jsonStr], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = fileName;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        showToast('Semua data berhasil disimpan ke file backup');
+                    } catch {
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            try {
+                                await navigator.clipboard.writeText(jsonStr);
+                                showToast('Backup disalin ke clipboard');
+                                return;
+                            } catch {}
+                        }
+                        showToast('Gagal mengunduh file backup', true);
+                    }
+                });
+
+                byId('set-data-import').addEventListener('click', () => {
+                    dataFile.click();
+                });
+
+                dataFile.addEventListener('change', () => {
+                    const file = dataFile.files && dataFile.files[0];
+                    dataFile.value = '';
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        try {
+                            const parsed = JSON.parse(String(reader.result || ''));
+                            const src = (parsed && typeof parsed === 'object' && parsed.data && typeof parsed.data === 'object')
+                                ? parsed.data
+                                : parsed;
+                            if (!src || typeof src !== 'object') {
+                                return showToast('Format file backup tidak valid', true);
+                            }
+
+                            const nextBhn = (Array.isArray(src.tf_bahan) ? src.tf_bahan : []).filter(x => x && x.name && Number(x.qty) > 0);
+                            nextBhn.forEach(x => {
+                                if (!x.id) x.id = newId();
+                                x.price = Number(x.price) || 0;
+                                x.qty = Number(x.qty) || 0;
+                                x.unit = x.unit || 'gr';
+                                x.kind = x.kind === 'kemasan' ? 'kemasan' : 'bahan';
+                            });
+
+                            const nextHpps = (Array.isArray(src.tf_hpp) ? src.tf_hpp : []).filter(x => x && x.name).map(p => ({
+                                name: String(p.name),
+                                yield: Number(p.yield) || 0,
+                                price: Number(p.price) || 0,
+                                bahan: Array.isArray(p.bahan) ? p.bahan : [],
+                                kemasan: Array.isArray(p.kemasan) ? p.kemasan : []
+                            }));
+
+                            const rawBm = (src.tf_balik_modal && typeof src.tf_balik_modal === 'object') ? src.tf_balik_modal : {};
+                            const nextBm = {
+                                awal: Array.isArray(rawBm.awal) ? rawBm.awal : [],
+                                masuk: Array.isArray(rawBm.masuk) ? rawBm.masuk : [],
+                                keluar: Array.isArray(rawBm.keluar) ? rawBm.keluar : []
+                            };
+
+                            const nextStok = (Array.isArray(src.tf_stok) ? src.tf_stok : []).filter(x => x && x.name).map(s => ({
+                                id: s.id || newId(),
+                                name: String(s.name),
+                                price: Number(s.price) || 0,
+                                qty: Number(s.qty) || 0
+                            }));
+
+                            const rawDana = (src.tf_dana_darurat && typeof src.tf_dana_darurat === 'object') ? src.tf_dana_darurat : {};
+                            const nextDana = Object.assign({}, DEFAULT_DANA, rawDana);
+                            if (!(nextDana.saldo >= 0)) nextDana.saldo = DEFAULT_DANA.saldo;
+                            if (!(nextDana.target > 0)) nextDana.target = DEFAULT_DANA.target;
+
+                            bhn.splice(0, bhn.length, ...nextBhn);
+                            hpps.splice(0, hpps.length, ...nextHpps);
+                            bm.awal = nextBm.awal;
+                            bm.masuk = nextBm.masuk;
+                            bm.keluar = nextBm.keluar;
+                            stok.splice(0, stok.length, ...nextStok);
+                            dana.saldo = Number(nextDana.saldo) || 0;
+                            dana.target = Number(nextDana.target) > 0 ? Number(nextDana.target) : DEFAULT_DANA.target;
+
+                            if (typeof src.tf_user_name === 'string') store.set('tf_user_name', src.tf_user_name.trim());
+                            if (typeof src.tf_profile_photo === 'string') {
+                                if (src.tf_profile_photo) store.set('tf_profile_photo', src.tf_profile_photo);
+                                else store.remove('tf_profile_photo');
+                            }
+                            if (src.tf_theme === 'dark' || src.tf_theme === 'light') {
+                                store.set('tf_theme', src.tf_theme);
+                            }
+                            if (Array.isArray(src.tf_card_order)) {
+                                store.set('tf_card_order', JSON.stringify(src.tf_card_order));
+                            }
+
+                            saveAllState();
+                            pruneProducts(true);
+                            refreshAllViews();
+                            showToast('Data berhasil dipulihkan');
+                        } catch {
+                            showToast('File backup rusak atau bukan JSON valid', true);
+                        }
+                    };
+                    reader.readAsText(file);
+                });
+
+                byId('set-data-reset').addEventListener('click', () => {
+                    askConfirm(
+                        'Hapus Semua Data',
+                        'Seluruh data bahan baku, HPP, kas, balik modal, dana darurat, dan profil akan dihapus. Kamu yakin?',
+                        'Hapus Semua',
+                        () => {
+                            BACKUP_KEYS.forEach(k => store.remove(k));
+                            bhn.splice(0, bhn.length);
+                            hpps.splice(0, hpps.length);
+                            bm.awal = [];
+                            bm.masuk = [];
+                            bm.keluar = [];
+                            stok.splice(0, stok.length);
+                            dana.saldo = DEFAULT_DANA.saldo;
+                            dana.target = DEFAULT_DANA.target;
+                            refreshAllViews();
+                            showToast('Semua data berhasil dihapus');
+                        }
+                    );
                 });
             })();
 
@@ -3255,4 +3499,3 @@
     </script>
 </body>
 </html>
-
